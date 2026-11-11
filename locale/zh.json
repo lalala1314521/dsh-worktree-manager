@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "工作树管理器",
+    "description": "Codex 风格的受管 Git 工作树：detached HEAD 工作区、会话绑定、成果审查、双向交接与受保护清理。"
+  }
+}

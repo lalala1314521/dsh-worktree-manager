@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Worktree manager",
+    "description": "Codex-style managed Git worktrees: detached-HEAD workspaces, Session binding, review, handoff and protected cleanup."
+  }
+}

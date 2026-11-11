@@ -1,0 +1,25 @@
+- insert:
+    - id: worktree-manager
+      name: '@local/dsh-worktree-manager'
+      config:
+        rootDir: '{home}/worktrees'
+        creationMode: detached
+        defaultRevision: HEAD
+        includeLocalChanges: false
+        includeUntracked: false
+        worktreeInclude: true
+        autoCleanup: false
+        maxRetained: 15
+        maxConcurrent: 3
+        multiAgent: true
+        handoffConfirm: true
+        destructiveProtection: true
+        branchPrefix: 'wt/'
+        uiLocale: auto
+
+# NOTE: this bundle deliberately does NOT patch the `sandbox-policy` row.
+# The Windows ACL backend rejects additional writable directories outright
+# ("Windows ACL confinement does not support additional writable directories"),
+# which disables every confined operation, and the grant also requires the
+# directory to exist before the policy can resolve. Deployments on a supported
+# host can add that grant to their own profile `cordis.patch.yml`.

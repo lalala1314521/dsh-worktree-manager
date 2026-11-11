@@ -1,0 +1,47 @@
+{
+  "name": "@local/dsh-worktree-manager",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "type": "module",
+  "description": "Codex-style managed Git worktrees: detached-HEAD workspaces, Session binding, review, handoff and protected cleanup.",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "lib/*.js",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "USER-GUIDE.zh-CN.md",
+    "GIT-SERVICE.md",
+    "SESSION-BINDING.md",
+    "RELEASE-NOTES-v1.0.0-rc.1.zh-CN.md",
+    "RELEASE-CHECKLIST.zh-CN.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-api-workspace-controller",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}
