@@ -85,6 +85,8 @@ window.__ModuleLoader__.load({
         diff: 'Diff',
         history: 'History',
         noChanges: 'No uncommitted changes.',
+        gitStatusUnknown: 'Uncommitted changes could not be checked.',
+        diffSummary: 'The diff exceeds the preview limit. Showing a summary.',
         untrackedFile: 'Untracked file',
         base: 'Base',
         detachedHead: 'detached',
@@ -99,6 +101,11 @@ window.__ModuleLoader__.load({
         removeUnavailable: 'Remove unavailable · 0 bytes freed',
         recoveryRequired: 'Recovery Required',
         navigationRequested: 'Session and sandbox verified; navigation requested',
+        sessionNavigationRequested: 'Requested opening the saved Session',
+        sandboxWorkspaceWrite: 'Workspace edit',
+        sandboxReadOnly: 'Read only',
+        sandboxUnconfined: 'No filesystem sandbox',
+        sandboxUnknown: 'Current sandbox mode unknown',
         worktreeInclude: 'Honour .worktreeinclude',
         multiAgent: 'Multi-agent allocation',
         handoffConfirm: 'Confirm before handoff',
@@ -188,6 +195,8 @@ window.__ModuleLoader__.load({
         diff: '差异',
         history: '历史',
         noChanges: '没有未提交修改。',
+        gitStatusUnknown: '暂时无法确认未提交修改。',
+        diffSummary: '差异超出预览上限，当前显示摘要。',
         untrackedFile: '未跟踪文件',
         base: '基线',
         detachedHead: '游离',
@@ -202,6 +211,11 @@ window.__ModuleLoader__.load({
         removeUnavailable: '实际移除未开放 · 释放 0 字节',
         recoveryRequired: '需要恢复处理',
         navigationRequested: '会话及沙箱已校验，已请求打开',
+        sessionNavigationRequested: '已请求打开原会话',
+        sandboxWorkspaceWrite: '工作区内修改',
+        sandboxReadOnly: '仅可查看',
+        sandboxUnconfined: '无文件沙箱',
+        sandboxUnknown: '当前沙箱模式未知',
         worktreeInclude: '启用 .worktreeinclude',
         multiAgent: '多 Agent 分配',
         handoffConfirm: 'Handoff 前确认',
@@ -533,23 +547,47 @@ window.__ModuleLoader__.load({
       return [state, () => setReloadToken((value) => value + 1)];
     }
 
+    function sameSessionDirectory(a, b) {
+      if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+      a = a.replace(/\\/g, '/').replace(/\/+$/, '');
+      b = b.replace(/\\/g, '/').replace(/\/+$/, '');
+      return /^[a-z]:\//i.test(a) && /^[a-z]:\//i.test(b) ? a.toLowerCase() === b.toLowerCase() : a === b;
+    }
+
     /** Shared native Workspace/Session flow for panel and new-session entry. */
     async function openManagedSession(ctx, act, worktree, targetKind = 'worktree') {
       const target = targetKind === 'local' ? worktree.repositoryRoot : worktree?.path;
       if (typeof target !== 'string' || target.length === 0) return null;
       const workspaces = ctx.workspaces ?? ctx.get?.('workspaces');
       const uiWorkspace = ctx.uiWorkspace ?? ctx.get?.('uiWorkspace');
-      if (workspaces === undefined || uiWorkspace === undefined) return null;
+      const sessions = ctx.sessions ?? ctx.get?.('sessions');
+      if (typeof uiWorkspace?.openSession !== 'function') return null;
+      let saved = worktree.boundSessionId;
+      if (targetKind === 'worktree' && typeof saved === 'string' && saved) {
+        const catalog = sessions?.list?.getSnapshot?.();
+        const savedSession = catalog?.byId?.[saved];
+        if (!savedSession) throw new Error(catalog?.phase === 'ready'
+          ? 'The saved Worktree Session was not found.'
+          : 'The saved Worktree Session is not in the current Session catalog. Wait for the catalog to load and retry.');
+        const legacy = worktree.bindingMode === 'legacy-shared';
+        const legacyDirectory = worktree.sessionHeaderCwd ?? worktree.repositoryRoot;
+        if (!sameSessionDirectory(savedSession.cwd, target) && !(legacy && sameSessionDirectory(savedSession.cwd, legacyDirectory))) {
+          throw new Error('The saved Session directory does not match this Worktree.');
+        }
+        if (workspaces?.list?.getSnapshot?.().archivedSessionIds?.includes(saved)) throw new Error('Unarchive the saved Session in DeepSeek Harness before opening it.');
+        uiWorkspace.openSession(saved);
+        return { ok: true, sessionId: saved, sessionEstablished: true, sandboxVerified: false, navigationRequested: true,
+          warning: legacy ? 'Opened the existing shared-boundary compatibility Session.' : null };
+      }
+      if (workspaces === undefined) return null;
       const created = await workspaces.create({ path: target });
       const workspaceId = created?.workspaceId;
       if (typeof workspaceId !== 'string' || !workspaceId) throw new Error('Workspace API did not return workspaceId');
-      const sessions = ctx.sessions ?? ctx.get?.('sessions');
       if (typeof sessions?.using !== 'function') throw new Error('Session activation API is unavailable');
-      let saved = worktree.boundSessionId;
       if (targetKind === 'local') {
         const catalog = sessions.list?.getSnapshot?.();
         const workspace = workspaces.list?.getSnapshot?.().items?.find(item=>item.workspaceId===workspaceId);
-        saved = [worktree.createdBySessionId,...(workspace?.sessionIds??[])].find(id=>typeof id==='string'&&catalog?.byId?.[id]?.cwd===target);
+        saved = [worktree.createdBySessionId,...(workspace?.sessionIds??[])].find(id=>typeof id==='string'&&sameSessionDirectory(catalog?.byId?.[id]?.cwd,target));
       }
       const sessionId = typeof saved === 'string' && saved ? saved : await uiWorkspace.connectWorkspace(workspaceId);
       if (typeof sessionId !== 'string') throw new Error('Workspace connection did not return a Session id');
@@ -608,7 +646,7 @@ window.__ModuleLoader__.load({
         setDetailError(null);
         api(`diff?id=${encodeURIComponent(view.id)}`, { method: 'GET' })
           .then((payload) => {
-            if (live) setPatch({ file: null, text: payload.patch ?? '' });
+            if (live) setPatch({ file: null, text: payload.patch ?? '', summaryOnly: payload.summaryOnly === true });
           })
           .catch((error) => {
             if (live) setDetailError(String(error?.message ?? error));
@@ -629,7 +667,7 @@ window.__ModuleLoader__.load({
         setSelectedFile(file);
         try {
           const payload = await api(`diff?id=${encodeURIComponent(view.id)}&file=${encodeURIComponent(file)}`, { method: 'GET' });
-          setPatch({ file, text: payload.patch ?? '' });
+          setPatch({ file, text: payload.patch ?? '', summaryOnly: payload.summaryOnly === true });
         } catch (error) {
           setDetailError(String(error?.message ?? error));
         }
@@ -689,11 +727,12 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'wm-flag' }, `${file.index}${file.worktree}`),
                   h('code', null, file.path),
                   file.from === null ? null : h('span', { className: 'wm-field-hint' }, `← ${file.from}`))))
-              : h('div', { className: 'wm-field-hint' }, t.noChanges),
+              : h('div', { className: 'wm-field-hint' }, view.error ? t.gitStatusUnknown : view.gitPending || !view.registered ? t.gitPending : t.noChanges),
             patch === null
               ? null
               : h('div', null,
                 h('div', { className: 'wm-field-label' }, `${t.diff}${patch.file === null ? '' : ` · ${patch.file}`}`),
+                patch.summaryOnly ? h('div', { className: 'wm-field-hint' }, t.diffSummary) : null,
                 h('pre', { className: 'wm-pre' }, patch.text.trim().length === 0 ? '—' : patch.text)),
             detail !== null && detail.commits.length > 0
               ? h('div', null,
@@ -820,13 +859,13 @@ window.__ModuleLoader__.load({
           return run(key, async () => {
             const bound = await openInNewSession(view);
             if (bound === null) throw new Error(t.sessionNotOpened);
-            return {...bound,message:bound.warning??t.navigationRequested};
+            return {...bound,message:bound.warning??(bound.sandboxVerified?t.navigationRequested:t.sessionNavigationRequested)};
           });
         }
         if(action==='handoffToWorktree'||action==='enter'||action==='enterLocal')return run(key,async()=>{
           const bound=await openManagedSession(ctx,act,view,action==='enterLocal'?'local':'worktree');
           if(!bound)throw new Error(t.sessionNotOpened);
-          return {...bound,message:bound.warning??t.navigationRequested};
+          return {...bound,message:bound.warning??(bound.sandboxVerified?t.navigationRequested:t.sessionNavigationRequested)};
         });
         if (action === 'pin') return run(key, () => act('pin', { id: view.id, pinned: true }));
         if (action === 'unpin') return run(key, () => act('pin', { id: view.id, pinned: false }));
@@ -875,7 +914,8 @@ window.__ModuleLoader__.load({
           const bound = await openInNewSession(result.worktree);
           setNotice(bound === null
             ? { tone: 'warn', text: `${t.sessionNotOpened} ${result.worktree?.path ?? ''}` }
-            : { tone: bound.warning?'warn':'ok', text: bound.warning??`${t.navigationRequested} ${bound.boundary ?? ''}` });
+            : { tone: bound.warning?'warn':'ok', text: bound.warning??(bound.sandboxVerified
+              ? `${t.navigationRequested} ${bound.boundary ?? ''}` : t.sessionNavigationRequested) });
           if (bound !== null) creationRequest.current = null;
         } catch (error) {
           setNotice({ tone: 'warn', text: `${t.sessionNotOpened} ${String(error?.message ?? error)}` });
@@ -1021,6 +1061,45 @@ window.__ModuleLoader__.load({
 
     // ------------------------------------------------------------- session chip
 
+    /** Let the native view render its first page, then fill older history incrementally. */
+    function startWorktreeHistoryPaging(session) {
+      if (typeof session?.loadOlder !== 'function' || typeof session.subscribe !== 'function' || typeof session.getSnapshot !== 'function') return undefined;
+      let stopped = false;
+      let pending = false;
+      let timer = null;
+      const canLoad = () => {
+        const state = session.getSnapshot();
+        return state.openState === 'open' && state.hasMore && !state.loadingOlder
+          && state.historyLoadStatus !== 'error' && !state.running;
+      };
+      const schedule = () => {
+        if (stopped || pending || timer !== null || !canLoad()) return;
+        timer = setTimeout(async () => {
+          timer = null;
+          if (stopped || !canLoad()) return;
+          pending = true;
+          const revision = session.eventSource?.getSnapshot().revision;
+          try {
+            await session.loadOlder();
+            if (revision !== undefined && session.eventSource?.getSnapshot().revision === revision) stopped = true;
+          } catch (error) {
+            stopped = true;
+            console.warn('[worktree-manager] Could not preload Session history:', error);
+          } finally {
+            pending = false;
+            schedule();
+          }
+        }, 120);
+      };
+      const unsubscribe = session.subscribe(schedule);
+      schedule();
+      return () => {
+        stopped = true;
+        clearTimeout(timer);
+        unsubscribe();
+      };
+    }
+
     function SessionChip(props) {
       const { ctx, sessionId } = props;
       const locale = useLocaleValue();
@@ -1032,35 +1111,30 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if(scope.current!==sessionId){setView(null);scope.current=sessionId;}
         setStatus(previous=>({...previous,state:'Initializing',error:null,exhausted:false,stale:scope.current===sessionId&&view!==null}));
-        const historyLifetime = new AbortController();
-        let historyRequested = false;
+        let historySession;
+        let stopHistory;
         const stop = startStatePolling({intervalMs:30000,
           load:signal=>loadState(true,'chip',signal),
           onSuccess:payload=>{
             applyConfigLocale(payload?.config?.uiLocale);
             const catalog=ctx.sessions??ctx.get?.('sessions');
             const cwd=catalog?.list?.getSnapshot?.().byId?.[sessionId]?.cwd;
-            const same=(a,b)=>{
-              if(typeof a!=='string'||typeof b!=='string')return false;
-              a=a.replace(/\\/g,'/').replace(/\/+$/,'');b=b.replace(/\\/g,'/').replace(/\/+$/,'');
-              return /^[a-z]:\//i.test(a)&&/^[a-z]:\//i.test(b)?a.toLowerCase()===b.toLowerCase():a===b;
-            };
-            const bound=payload.worktrees.find(item=>item.boundSessionId===sessionId)??payload.worktrees.find(item=>same(item.path,cwd));
+            const bound=payload.worktrees.find(item=>item.boundSessionId===sessionId)??payload.worktrees.find(item=>sameSessionDirectory(item.path,cwd));
+            const onWorktree = !!bound && sameSessionDirectory(cwd, bound.path);
+            const sandboxMode = payload.sessions?.find(item => item.id === sessionId)?.sandboxMode;
             setView(bound ?? null);
-            setStatus({state:'Ready',error:null,stale:false,localVerified:!!cwd&&!bound,atLocal:!!bound&&same(cwd,bound.repositoryRoot)});
-            if (bound && !bound.archived && same(cwd, bound.path) && !historyRequested && typeof catalog?.using === 'function') {
-              historyRequested = true;
-              const signal = historyLifetime.signal;
-              void catalog.using(sessionId, { source: 'workspaceOperation', signal }, async reference => {
-                if (!signal.aborted) await reference.binding.session.loadThrough?.(0);
-              }).catch(error => {
-                if (!signal.aborted) console.warn('[worktree-manager] Could not preload Session history:', error);
-              });
+            setStatus({state:'Ready',error:null,stale:false,localVerified:!!cwd&&!bound,onWorktree,
+              atLocal:!!bound&&sameSessionDirectory(cwd,bound.repositoryRoot),sandboxMode});
+            const active = onWorktree && !bound.archived ? catalog?.binding?.(sessionId)?.session : undefined;
+            if (active !== historySession) {
+              stopHistory?.();
+              historySession = active;
+              stopHistory = startWorktreeHistoryPaging(active);
             }
           },
           onFailure:(error,exhausted)=>setStatus(previous=>({...previous,state:error.serviceState??'Failed',error:String(error.message??error),stale:true,exhausted})),
         });
-        return () => { stop(); historyLifetime.abort(); };
+        return () => { stop(); stopHistory?.(); };
       }, [sessionId,retry]);
       const open = () => {
         setRetry(value=>value+1);
@@ -1076,16 +1150,21 @@ window.__ModuleLoader__.load({
           ? `${t.worktree} (${t.archived}): ${view.name || view.id}`
         : status.atLocal
           ? `${t.local} · ${view.name || view.id}`
-        : view.location === 'worktree'||(view.location==='unbound'&&view.bindingMode==='strict')
+        : status.onWorktree || view.location === 'worktree'||(view.location==='unbound'&&view.bindingMode==='strict')
           ? `${t.worktree}: ${view.name || view.id}`
           : `${t.unknownWorkspace} · ${view.name || view.id}`;
-      const label=status.error ? `${view?knownLabel+' · '+t.staleData:t.serviceUnavailable}` : view===null&&status.state==='Initializing'?t.loading:status.stale?`${knownLabel} · ${t.staleData}`:knownLabel;
+      const sandboxLabel = status.sandboxMode === 'workspace-write' ? t.sandboxWorkspaceWrite
+        : status.sandboxMode === 'read-only' ? t.sandboxReadOnly
+          : status.sandboxMode === 'danger-full-access' ? t.sandboxUnconfined : t.sandboxUnknown;
+      const modeSuffix = status.onWorktree && !status.stale && status.sandboxMode !== 'workspace-write'
+        ? ` · ${sandboxLabel}` : '';
+      const label=status.error ? `${view?knownLabel+' · '+t.staleData:t.serviceUnavailable}` : view===null&&status.state==='Initializing'?t.loading:status.stale?`${knownLabel} · ${t.staleData}`:knownLabel+modeSuffix;
       return h(React.Fragment, null,
         h('style', null, CSS),
         h('button', {
           type: 'button',
           className: 'wm-btn',
-          title: status.error??(view?.path??t.unknownWorkspace),
+          title: status.error??(view && status.onWorktree && !status.stale ? `${view.path}\n${sandboxLabel}` : view?.path??t.unknownWorkspace),
           onClick: open,
           style: { gap: 6 },
         },

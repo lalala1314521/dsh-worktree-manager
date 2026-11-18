@@ -5,12 +5,11 @@
 ## 创建与打开
 
 1. UI 从明确选择的源 Session 发起受管工作树分配。Host 使用固定的 Git Worktree 流程准备集中目录，默认 detached；源 Session 不改 cwd、不认领新工作树，也没有获得新目录的写权限。
-2. 共用 openManagedSession 流程调用真实 Client 接口 workspaces.create({path})，读取 workspaceId。
-3. 有 boundSessionId 时优先通过 sessions.using() 激活原任务；没有绑定时才 connectWorkspace(workspaceId)。连接、绑定与导航是独立步骤。
-4. Host bindWorkspace 核对真实 Session Header cwd、Sandbox Root 和工作树身份；首次严格绑定还执行自身可写、Local 拒写探针。失败不打开主视图。
-5. 校验后调用 uiWorkspace.openSession。该 API 不提供已完成导航的 Promise，UI 因此显示“已请求打开”，不能仅凭该调用宣称界面已切换完成。
+2. 未绑定时，客户端通过 workspaces.create({path}) 取得 workspaceId，再通过 connectWorkspace 和 sessions.using() 建立并激活原生 Session。
+3. 首次严格绑定时，Host 核对实际 Git 身份、Session Header cwd 和 Sandbox Root，并执行自身可写和 Local 拒写探针。成功后调用 uiWorkspace.openSession 请求导航。
+4. 已绑定时，客户端核对原生会话目录中的 Session ID 与 cwd，再直接调用 uiWorkspace.openSession 恢复原会话。会话头显示 DSH 当前报告的沙箱模式。若会话已被删除或路径不匹配，显示错误并保留原绑定。
 
-同一 Owner 的重复打开不新建任务。关闭但仍保存在磁盘的 Session 由原生激活接口恢复。若保存的 Owner 实际已被删除，当前安全策略是拒绝并要求显式重新关联；不会用普通 Open 夺取所有权。这一产品流程仍待补齐和真实验收。
+原生对话先显示最近一页。工作树会话打开后，插件使用当前会话的原生分页接口逐页加载较早历史。离开会话时停止安排后续页。新绑定和受控 Git 写入各自在执行时校验权限。
 
 ## Open / Switch / Handoff
 

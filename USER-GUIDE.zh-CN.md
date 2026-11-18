@@ -1,14 +1,14 @@
 # Worktree Manager RC1 使用指南
 
-版本：1.0.0-rc.1。当前支持范围为经过目录权限验证的 Windows 本机环境；不是所有磁盘、目录和文件系统均已兼容。
+版本：1.0.0-rc.2。当前支持范围为经过目录权限验证的 Windows 本机环境；不是所有磁盘、目录和文件系统均已兼容。
 
 ## 安装、启用与升级
 
-先备份原插件安装目录、Profile 配置及 `<DSH_HOME>/worktree-manager` 元数据；另行保留真实 Local/Worktree、共享 Git 对象和 Session 数据。单独复制 Registry 或快照不等于完整备份。先停止相关任务，再在测试 Profile 使用 DSH 原生插件安装功能选择本地包，核对包名 `@local/dsh-worktree-manager`、版本 `1.0.0-rc.1`。本包没有安装脚本或新增 npm 依赖。
+先备份原插件安装目录、Profile 配置及 `<DSH_HOME>/worktree-manager` 元数据；另行保留真实 Local/Worktree、共享 Git 对象和 Session 数据。单独复制 Registry 或快照不等于完整备份。先停止相关任务，再在测试 Profile 使用 DSH 原生插件安装功能选择本地包，核对包名 `@local/dsh-worktree-manager`、版本 `1.0.0-rc.2`。本包没有安装脚本或新增 npm 依赖。
 
 原生安装应识别 package.json 的 `dsh.bundle.patch` 并加入 Profile bundles。仅复制文件不会自动启用插件。若手动维护 Profile，应让 dependencies 指向实际安装包，同时在 `dsh.profile.bundles` 中只列入一次该包；不要复制开发者的绝对路径或整份生产配置。Host 入口是 `index.js`，Client 入口是导出的 `./client`，Bundle patch 为 `cordis.patch.yml`，Host 行 ID 为 `worktree-manager`。保持这些名称不变，避免重复启用本插件。
 
-更新链接安装时，先保留旧代码副本再替换链接目标内容；若旧包已是 1.0.0，需显式选择候选版，因为 SemVer 将 1.0.0-rc.1 排在 1.0.0 之前。版本字段变化不迁移 Registry 或 Session，schema 仍为 1。运行中 Host 可能持有旧模块；在用户许可的维护时段通过原生禁用/启用或退出重启加载更新，刷新客户端，再核对面板与服务诊断。本轮交付不替用户重启现有 Desktop。
+更新链接安装时，先保留旧代码副本再替换链接目标内容；若旧包已是 1.0.0，需显式选择候选版，因为 SemVer 将 1.0.0-rc.2 排在 1.0.0 之前。版本字段变化不迁移 Registry 或 Session，schema 仍为 1。运行中 Host 可能持有旧模块；在用户许可的维护时段通过原生禁用/启用或退出重启加载更新，刷新客户端，再核对面板与服务诊断。本轮交付不替用户重启现有 Desktop。
 
 回退时停止相关任务，恢复保存的代码和原安装引用，保留当前用户数据；不要把旧 Registry 直接覆盖到已有新工作的状态。需要数据回退时，先单独备份当前完整状态，再根据保存的对应代码、元数据、Git、工作文件和 Session 联合恢复。
 
@@ -17,8 +17,8 @@
 1. 在 Local 项目建立普通 Session，从左侧“工作树”面板选择正确的源 Session。
 2. 通过 Settings 设置持久化存储根。默认 `{home}/worktrees`；不要把系统临时目录作为生产存储。
 3. Create 准备真实 Git Worktree，默认 detached HEAD，不额外创建分支。需要分支时显式选择 branch 模式，或使用“在此创建分支”。
-4. 客户端创建/关联原生 Workspace，优先激活保存的 Owner Session；无 Owner 时建立以 Worktree 为原始 cwd 的 Session。
-5. Host 检查实际 Git 身份、SessionHeader.cwd、Sandbox Root 和权限探针后绑定，再请求原生界面导航。
+4. 无 Owner 时，客户端建立以 Worktree 为原始 cwd 的原生 Workspace 和 Session。Host 检查实际 Git 身份、SessionHeader.cwd、Sandbox Root 和写入权限后绑定。
+5. 已有 Owner 时，Open 通过原生界面直接恢复保存的 Session。会话头显示当前沙箱模式，较早历史在最近对话显示后逐页加载。
 
 “检出已创建”“会话已建立”“Sandbox 校验完成”“已请求打开”是不同步骤。后续步骤失败不删除已创建代码，也不代表全部成功。重复 Open 应恢复原 Owner；Owner 实际被删除时明确拒绝，需要单独重新关联，不能通过普通 Open 抢占。
 

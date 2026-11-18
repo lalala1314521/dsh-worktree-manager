@@ -1,4 +1,4 @@
-# Worktree Manager — v1.0.0-rc.1
+# Worktree Manager — v1.0.0-rc.2
 
 A Git Worktree manager for DeepSeek Harness with per-worktree sessions, built-in Git operations, and safe archiving and recovery.
 
@@ -9,9 +9,9 @@ DeepSeek Harness 的本地 Cordis 插件：集中式 Git Worktree、独立任务
 通过 DSH 原生插件安装入口选择本地 RC 包，在测试 Profile 核对包名 `@local/dsh-worktree-manager`，启用后加载 Host 与 Client。已有链接安装需安排维护时段重新加载插件；不要覆盖整个 Profile。详细安装、升级/回退和使用步骤见 [使用指南](USER-GUIDE.zh-CN.md)。
 
 1. 在 Local 项目建立 Session，从左侧“工作树”面板 Create；Settings 可指定持久化存储根，默认 `{home}/worktrees`。
-2. 默认 detached HEAD，不额外创建分支。客户端建立或恢复原生 Workspace / Session，经 Header、Root 和权限验证后请求打开。
+2. 默认 detached HEAD。首次建立独立 Workspace / Session 时，插件验证 Header、Sandbox Root 和写入权限。
 3. 在独立 Session 编辑文件，用 `worktree_git` 的 status、diff、stage、commit、create_branch 完成受控 Git 操作。
-4. Open 优先恢复原 Owner；Switch 只导航，不修改 SessionHeader.cwd，不抢占绑定。Handoff 验证工作文件和 Index，要求同 HEAD 与干净 Local Index。
+4. Open 直接恢复已有绑定的会话，最近对话先显示，较早历史逐页加载。Switch 使用原生会话导航。Handoff 验证工作文件和 Index，要求同 HEAD 与干净 Local Index。
 5. Archive 保留完整检出，释放 **0 字节**；显示归档后可恢复。**物理 Remove、自动清理继续禁用。**
 
 ## 重要边界
@@ -29,6 +29,6 @@ DeepSeek Harness 的本地 Cordis 插件：集中式 Git Worktree、独立任务
 - [Session 绑定与导航](SESSION-BINDING.md)
 - [受控 Git 与审计](GIT-SERVICE.md)
 - [RC1 发布说明](RELEASE-NOTES-v1.0.0-rc.1.zh-CN.md)
-- [发布检查表与验收边界](RELEASE-CHECKLIST.zh-CN.md)
+- [RC1 发布检查表与验收边界](RELEASE-CHECKLIST.zh-CN.md)
 
 开发仓库另保留原始审计、阶段修复和真实 Desktop 冷启动报告；不随安装包携带测试 Profile、会话历史、诊断日志或本机路径。Desktop 冷启动与 A→B→A 的历史证据已通过；本轮是否复测以发布检查表为准。真实 Desktop 故障注入 503 展示等未完成项仍保留。
